@@ -160,6 +160,15 @@ def collect_binance_flow(
         # may legitimately change when the last candle closes on a later invocation.
         run_suffix = "" if partition_end <= now else f"@{now}"
         cursor = cursor_partition
+        # Resume from the last atomically committed page for closed partitions.
+        # Current partitions are deliberately replayed so newly closed candles are
+        # not missed when the same time window is collected again.
+        if checkpoint is not None and partition_end <= now:
+            saved_cursor = checkpoint.get("next_cursor")
+            if saved_cursor is not None:
+                candidate = int(saved_cursor)
+                if cursor_partition < candidate < partition_end:
+                    cursor = candidate
         while cursor < partition_end:
             params = urlencode({
                 "symbol": symbol, "interval": interval, "startTime": cursor,
