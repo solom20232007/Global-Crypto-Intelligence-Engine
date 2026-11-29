@@ -132,7 +132,8 @@ def collect_binance_flow(
 
     now = int(time.time() * 1000) if now_ms is None else now_ms
     base, path = ENDPOINTS[market_type]
-    metric = f"ohlcv_flow_{interval}"
+    # Checkpoint identity does not include market_type, so encode it in the metric.
+    metric = f"ohlcv_flow_{market_type}_{interval}"
     store = SQLiteResearchStore(database)
     stats = {
         "partitions_total": 0,
