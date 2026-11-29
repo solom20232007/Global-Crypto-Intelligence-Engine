@@ -46,7 +46,7 @@ def test_normalize_binance_flow_and_market_routing(
     assert result["rows_saved"] == 1
     assert len(calls) == 1
     row = SQLiteResearchStore(db).get_observations(
-        venue="binance", metric="ohlcv_flow_1m", instrument="ABCUSDT",
+        venue="binance", metric=f"ohlcv_flow_{market}_1m", instrument="ABCUSDT",
         start_ms=0, end_ms=MINUTE,
     )[0]
     assert row["market_type"] == market_type
@@ -101,7 +101,7 @@ def test_page_level_persistence_survives_a_later_page_failure(tmp_path):
     assert store.counts()["raw_pages"] == 1
     assert store.counts()["observations"] == 1
     checkpoint = store.get_checkpoint(
-        venue="binance", metric="ohlcv_flow_1m", instrument="ABCUSDT",
+        venue="binance", metric="ohlcv_flow_spot_1m", instrument="ABCUSDT",
         partition_start_ms=0, partition_end_ms=3 * MINUTE,
     )
     assert checkpoint["status"] == "running"
@@ -167,7 +167,31 @@ def test_rerun_resumes_from_last_committed_page(tmp_path):
     store = SQLiteResearchStore(db)
     assert store.counts()["observations"] == 3
     checkpoint = store.get_checkpoint(
-        venue="binance", metric="ohlcv_flow_1m", instrument="ABCUSDT",
+        venue="binance", metric="ohlcv_flow_spot_1m", instrument="ABCUSDT",
         partition_start_ms=0, partition_end_ms=3 * MINUTE,
     )
     assert checkpoint["status"] == "complete"
+
+
+
+def test_spot_and_perpetual_use_distinct_checkpoint_keys(tmp_path):
+    db = tmp_path / "both-markets.sqlite"
+
+    for market in ("spot", "perpetual"):
+        collect_binance_flow(
+            symbol="ABCUSDT", market_type=market, interval="1m",
+            start_ms=0, end_ms=MINUTE, database=db,
+            fetcher=lambda _url: [kline(0)], now_ms=10 * MINUTE,
+            pause_seconds=0,
+        )
+
+    store = SQLiteResearchStore(db)
+    assert store.counts()["observations"] == 2
+    assert store.counts()["checkpoints"] == 2
+    for market in ("spot", "perpetual"):
+        rows = store.get_observations(
+            venue="binance", metric=f"ohlcv_flow_{market}_1m",
+            instrument="ABCUSDT", start_ms=0, end_ms=MINUTE,
+        )
+        assert len(rows) == 1
+        assert rows[0]["market_type"] == market
