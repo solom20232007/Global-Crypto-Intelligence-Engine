@@ -10,8 +10,9 @@ import argparse
 import json
 import time
 from decimal import Decimal, InvalidOperation
+from collections.abc import Callable, Sequence
 from pathlib import Path
-from typing import Any, Callable, Sequence
+from typing import Any
 from urllib.parse import urlencode
 
 from gcie.collectors.public_market import JsonFetcher, public_json, utc_iso
@@ -133,8 +134,12 @@ def collect_binance_flow(
     base, path = ENDPOINTS[market_type]
     metric = f"ohlcv_flow_{interval}"
     store = SQLiteResearchStore(database)
-    stats = {"partitions_total": 0, "partitions_skipped": 0, "pages_committed": 0,
-             "rows_saved": 0}
+    stats = {
+        "partitions_total": 0,
+        "partitions_skipped": 0,
+        "pages_committed": 0,
+        "rows_saved": 0,
+    }
 
     cursor_partition = start_ms
     while cursor_partition < end_ms:
@@ -222,8 +227,12 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--instrument", required=True, help="Binance symbol, e.g. ABCUSDT")
     parser.add_argument("--market", choices=tuple(ENDPOINTS), required=True)
     parser.add_argument("--interval", default="1m")
-    parser.add_argument("--start-ms", required=True, type=int, help="Inclusive UTC epoch milliseconds")
-    parser.add_argument("--end-ms", required=True, type=int, help="Exclusive UTC epoch milliseconds")
+    parser.add_argument(
+        "--start-ms", required=True, type=int, help="Inclusive UTC epoch milliseconds"
+    )
+    parser.add_argument(
+        "--end-ms", required=True, type=int, help="Exclusive UTC epoch milliseconds"
+    )
     parser.add_argument("--db", required=True, type=Path, help="Persistent SQLite database path")
     parser.add_argument("--chunk-ms", type=int, default=DAY_MS)
     parser.add_argument("--limit", type=int, default=1000)
