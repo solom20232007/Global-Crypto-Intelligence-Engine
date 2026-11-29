@@ -127,3 +127,47 @@ def test_short_pages_continue_until_empty_page_or_end(tmp_path):
     assert result["rows_saved"] == 4
     assert calls == [0, MINUTE, 2 * MINUTE, 3 * MINUTE]
     assert SQLiteResearchStore(db).counts()["observations"] == 4
+
+
+
+def test_rerun_resumes_from_last_committed_page(tmp_path):
+    db = tmp_path / "flow.sqlite"
+    first_calls = []
+
+    def fail_after_first_page(url):
+        cursor = int(parse_qs(urlparse(url).query)["startTime"][0])
+        first_calls.append(cursor)
+        if len(first_calls) == 1:
+            return [kline(0)]
+        raise ConnectionError("network interrupted")
+
+    with pytest.raises(ConnectionError):
+        collect_binance_flow(
+            symbol="ABCUSDT", market_type="spot", interval="1m",
+            start_ms=0, end_ms=3 * MINUTE, database=db,
+            fetcher=fail_after_first_page, now_ms=10 * MINUTE,
+            limit=1, chunk_ms=3 * MINUTE, pause_seconds=0,
+        )
+
+    resumed_calls = []
+
+    def resume(url):
+        cursor = int(parse_qs(urlparse(url).query)["startTime"][0])
+        resumed_calls.append(cursor)
+        return [kline(cursor)]
+
+    result = collect_binance_flow(
+        symbol="ABCUSDT", market_type="spot", interval="1m",
+        start_ms=0, end_ms=3 * MINUTE, database=db,
+        fetcher=resume, now_ms=10 * MINUTE,
+        limit=1, chunk_ms=3 * MINUTE, pause_seconds=0,
+    )
+    assert resumed_calls == [MINUTE, 2 * MINUTE]
+    assert result["rows_saved"] == 2
+    store = SQLiteResearchStore(db)
+    assert store.counts()["observations"] == 3
+    checkpoint = store.get_checkpoint(
+        venue="binance", metric="ohlcv_flow_1m", instrument="ABCUSDT",
+        partition_start_ms=0, partition_end_ms=3 * MINUTE,
+    )
+    assert checkpoint["status"] == "complete"
