@@ -12,6 +12,7 @@ dependencies = []
 
 [project.scripts]
 gcie-backfill = "gcie.collectors.cli:main"
+gcie-binance-flow = "gcie.collectors.binance_flow:main"
 
 [project.optional-dependencies]
 dev = ["pytest>=8.0", "ruff>=0.6"]
