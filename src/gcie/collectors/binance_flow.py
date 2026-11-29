@@ -75,7 +75,7 @@ def normalize_kline(
         "venue": "binance",
         "market_type": market_type,
         "instrument": symbol,
-        "metric": f"ohlcv_flow_{interval}",
+        "metric": f"ohlcv_flow_{market_type}_{interval}",
         "event_time": utc_iso(opened),
         "event_time_ms": opened,
         "open": str(item[1]),
